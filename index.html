@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
+    <title>Stock Opname App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f1f5f9; -webkit-tap-highlight-color: transparent; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        input[type="text"], select { text-transform: uppercase; }
+        
+        .input-elegant {
+            transition: all 0.2s ease;
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+        }
+        .input-elegant:focus {
+            border-color: #6366f1;
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+        }
+
+        .suggestions-box {
+            position: absolute;
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-top: none;
+            z-index: 50;
+            width: 100%;
+            max-height: 250px;
+            overflow-y: auto;
+            border-radius: 0 0 12px 12px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+        .suggestion-item {
+            padding: 12px;
+            cursor: pointer;
+            border-bottom: 1px solid #f1f5f9;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: center;
+        }
+        .suggestion-item:last-child { border-bottom: none; }
+        .suggestion-item:hover, .suggestion-item.active {
+            background-color: #f0f9ff;
+        }
+        .suggestion-code {
+            font-weight: 700;
+            color: #4f46e5;
+            background-color: #eef2ff;
+            padding: 2px 6px;
+            border-radius: 4px;
+            margin-right: 8px;
+            font-size: 0.75rem;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen pb-40">
+
+    <!-- Top Navbar -->
+    <nav class="bg-white sticky top-0 z-30 border-b border-slate-200 px-4 py-3 flex justify-between items-center shadow-sm">
+        <div class="flex items-center gap-2">
+            <div class="bg-indigo-700 text-white p-1.5 rounded shadow-indigo-200 shadow">
+                <i class="fas fa-cloud-download-alt text-sm"></i>
+            </div>
+            <div>
+                <h1 class="text-base font-bold text-slate-800 leading-none">Stock Opname App</h1>
+                <p class="text-[9px] text-indigo-600 font-bold tracking-wider">PT. BIMA</p>
+            </div>
+        </div>
+        <div class="bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-md text-[10px] font-bold border border-indigo-100" id="totalItemsBadge">
+            0 ITEM
+        </div>
+    </nav>
+
+    <div class="max-w-md mx-auto p-3 space-y-4">
+        
+        <!-- Status Database Cloud -->
+        <div class="bg-white border border-indigo-100 rounded-xl p-3 shadow-sm flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <i class="fas fa-server text-indigo-500"></i>
+                <span class="text-xs font-bold text-slate-600 uppercase">Master Stock</span>
+            </div>
+            <div id="cloudStatus" class="text-[10px] font-bold text-slate-400 flex items-center gap-1">
+                <i class="fas fa-circle-notch fa-spin"></i> Menghubungkan...
+            </div>
+        </div>
+        
+        <!-- Pesan Error Cloud (Hidden by default) -->
+        <div id="cloudErrorMsg" class="hidden bg-red-50 text-red-600 p-2 rounded text-[10px] border border-red-100">
+             Pastikan URL Google Sheet benar (Format CSV Pub).
+        </div>
+
+        <!-- Date Config -->
+        <div class="bg-white rounded-xl p-3 shadow-sm border border-slate-200 flex items-center justify-between">
+            <label class="text-[10px] font-bold text-slate-400 uppercase">Tanggal Opname</label>
+            <input type="date" id="opnameDate" class="font-bold text-slate-700 text-sm bg-transparent outline-none text-right">
+        </div>
+
+        <!-- Main Form -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3 relative">
+            
+            <div class="flex gap-2">
+                <div class="w-1/2">
+                    <label class="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Cabang/Depo</label>
+                    <input type="text" id="cabangInput" class="input-elegant w-full p-2.5 rounded-lg text-sm font-bold text-slate-700" placeholder="Ketik Cabang/Depo">
+                </div>
+                <div class="w-1/2">
+                    <label class="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Gudang</label>
+                    <select id="gudangInput" class="input-elegant w-full p-2.5 rounded-lg text-sm font-bold text-slate-700">
+                        <option value="GOOD STOCK">GOOD STOCK</option>
+                        <option value="BAD STOCK">BAD STOCK</option>
+                        <option value="BAD STOCK-1">BAD STOCK-1</option>
+                        <option value="PROMOSI">PROMOSI</option>
+                        <option value="HOLD">HOLD</option>
+                        <option value="OTHER">OTHER</option>
+                        <option value="INTRANSIT">INTRANSIT</option>
+                        <option value="CANVAS">CANVAS</option>
+                        <option value="RETUR BLM PROSES">RETUR BLM PROSES</option>
+                        <option value="RETUR PCP">RETUR PCP</option>
+                        <option value="TUKAR GULING PCP">TUKAR GULING PCP</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- SMART SEARCH INPUT -->
+            <div class="relative">
+                <label class="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Cari Barang</label>
+                <div class="relative">
+                    <input type="text" id="productSearch" class="input-elegant w-full p-3 pl-10 rounded-lg font-bold text-slate-800 placeholder-slate-300" placeholder="Ketik Nama Barang" autocomplete="off">
+                    <i class="fas fa-search absolute left-3.5 top-3.5 text-slate-300"></i>
+                    <button id="clearSearchBtn" onclick="clearSearchField()" class="absolute right-2 top-2 text-slate-300 hover:text-slate-500 p-1 hidden">
+                        <i class="fas fa-times-circle"></i>
+                    </button>
+                </div>
+                <input type="hidden" id="selectedCode">
+                <input type="hidden" id="selectedName">
+                <div id="suggestions" class="suggestions-box hidden"></div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="text-[10px] font-bold text-amber-600 uppercase mb-1 block">DUS <span class="text-slate-300 font-normal">(Ex: 10+5)</span></label>
+                    <div class="flex gap-1">
+                        <input type="text" id="dusInput" inputmode="decimal" class="input-elegant w-full p-3 rounded-lg text-xl font-bold text-amber-600 text-center bg-amber-50/50 border-amber-100" placeholder="0">
+                        <button onclick="appendPlus('dusInput')" class="w-14 bg-orange-100 hover:bg-orange-200 text-orange-600 rounded-lg flex items-center justify-center shadow-sm border border-orange-200 active:scale-95 transition">
+                            <i class="fas fa-plus text-lg"></i>
+                        </button>
+                    </div>
+                </div>
+                <div>
+                    <label class="text-[10px] font-bold text-blue-600 uppercase mb-1 block">PCS <span class="text-slate-300 font-normal">(Ex: 20+2)</span></label>
+                    <div class="flex gap-1">
+                        <input type="text" id="pcsInput" inputmode="decimal" class="input-elegant w-full p-3 rounded-lg text-xl font-bold text-blue-600 text-center bg-blue-50/50 border-blue-100" placeholder="0">
+                        <button onclick="appendPlus('pcsInput')" class="w-14 bg-sky-100 hover:bg-sky-200 text-sky-600 rounded-lg flex items-center justify-center shadow-sm border border-sky-200 active:scale-95 transition">
+                            <i class="fas fa-plus text-lg"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <label class="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Bulan Expired</label>
+                <input type="month" id="expDate" class="input-elegant w-full p-2.5 rounded-lg text-sm text-slate-600">
+            </div>
+
+            <button onclick="addItem()" class="w-full bg-indigo-700 hover:bg-indigo-800 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-indigo-200 active:scale-95 transition-all mt-2">
+                SIMPAN DATA
+            </button>
+        </div>
+
+        <!-- List Data -->
+        <div>
+            <div class="flex justify-between items-center mb-2 px-1">
+                <div class="relative flex-1 mr-2">
+                    <input type="text" id="searchInput" onkeyup="filterTable()" class="w-full bg-white border border-slate-200 rounded-full py-2 pl-9 pr-3 text-xs font-bold text-slate-600 focus:outline-none focus:border-indigo-500 uppercase shadow-sm" placeholder="FILTER HASIL...">
+                    <i class="fas fa-filter absolute left-3 top-2.5 text-slate-300 text-xs"></i>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="exportToExcel()" class="bg-green-600 hover:bg-green-700 text-white px-4 h-9 rounded-full shadow-sm flex items-center justify-center active:scale-95 transition gap-1.5">
+                        <i class="fas fa-file-excel text-sm"></i> <span class="text-[11px] font-bold">XLSX</span>
+                    </button>
+                    <button onclick="clearAllData()" class="bg-white border border-red-200 text-red-400 w-9 h-9 rounded-full shadow-sm flex items-center justify-center active:scale-95 transition hover:bg-red-50">
+                        <i class="fas fa-trash-alt text-sm"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div id="activeContext" class="hidden mb-3 bg-indigo-50 border border-indigo-100 text-indigo-800 px-3 py-1.5 rounded-lg text-[10px] font-bold flex items-center gap-2 mx-1">
+                <i class="fas fa-map-pin"></i> <span id="activeLocationDisplay"></span>
+            </div>
+
+            <div id="inventoryList" class="space-y-2.5"></div>
+            <div id="emptyState" class="hidden py-10 text-center text-slate-300">
+                <p class="text-xs font-bold">DATA KOSONG</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'stockFisikDataV14';
+        
+        // =================================================================================
+        // KONFIGURASI GOOGLE SHEET (CLOUD DATABASE)
+        // PERHATIAN:
+        // 1. Buka Google Sheet Master Stock Anda.
+        // 2. Klik File > Share > Publish to web.
+        // 3. Pilih Sheet yang berisi data -> Pilih 'Comma-separated values (.csv)'.
+        // 4. Klik Publish, lalu salin link yang diberikan.
+        // 5. Tempel link tersebut di bawah ini menggantikan teks dummy.
+        // =================================================================================
+        const GOOGLE_SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRPRbvZVzRzjpc0uQYzW-lkm7ljdb2ykvO53E8udtZ1OSkst-N7iQ4aCZWMj-PBbQ/pub?gid=1166558930&single=true&output=csv";
+        // =================================================================================
+
+        let inventoryData = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+        let masterData = [];
+
+        let lastCabang = localStorage.getItem('lastCabang') || '';
+        if(lastCabang) document.getElementById('cabangInput').value = lastCabang;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const dateInput = document.getElementById('opnameDate');
+            if (!dateInput.value) dateInput.valueAsDate = new Date();
+            
+            fetchMasterData(); // Ambil data dari internet saat aplikasi dibuka
+            renderList(inventoryData);
+        });
+
+        document.getElementById('opnameDate').addEventListener('change', () => { renderList(inventoryData); });
+
+        // --- FETCH DATA DARI GOOGLE SHEET ---
+        async function fetchMasterData() {
+            const statusEl = document.getElementById('cloudStatus');
+            const errorEl = document.getElementById('cloudErrorMsg');
+            
+            if(GOOGLE_SHEET_CSV_URL.includes("GANTI_DENGAN_LINK_ANDA")) {
+                statusEl.innerHTML = `<span class="text-red-500">❌ URL Belum Diset!</span>`;
+                errorEl.classList.remove('hidden');
+                errorEl.innerHTML = "Edit file index.html dan ganti GOOGLE_SHEET_CSV_URL dengan link Google Sheet CSV Anda.";
+                return;
+            }
+
+            try {
+                const response = await fetch(GOOGLE_SHEET_CSV_URL);
+                if (!response.ok) throw new Error("Gagal mengambil data (Network Error)");
+                
+                const csvText = await response.text();
+                
+                // Gunakan SheetJS untuk parsing CSV agar aman
+                const workbook = XLSX.read(csvText, {type: 'string'});
+                const sheetName = workbook.SheetNames[0];
+                const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName]);
+
+                // Validasi & Mapping
+                masterData = jsonData.map(row => ({
+                    code: row['Item No'] ? String(row['Item No']).toUpperCase() : '',
+                    name: row['Item Name'] ? String(row['Item Name']).toUpperCase() : '',
+                    searchStr: (String(row['Item No']) + " " + String(row['Item Name'])).toUpperCase()
+                })).filter(item => item.name);
+
+                statusEl.innerHTML = `<i class="fas fa-wifi text-emerald-500"></i> <span class="text-emerald-600">Online (${masterData.length.toLocaleString()} Barang)</span>`;
+                errorEl.classList.add('hidden');
+                
+            } catch (error) {
+                console.error(error);
+                statusEl.innerHTML = `<span class="text-red-400">⚠️ Gagal Sync</span>`;
+                errorEl.classList.remove('hidden');
+                errorEl.innerHTML = "Gagal memuat data. Cek koneksi internet atau link Google Sheet.";
+            }
+        }
+
+        // --- SMART SEARCH LOGIC ---
+        const searchInput = document.getElementById('productSearch');
+        const suggestionsBox = document.getElementById('suggestions');
+        const clearSearchBtn = document.getElementById('clearSearchBtn');
+
+        searchInput.addEventListener('input', function() {
+            const query = this.value.toUpperCase();
+            
+            if(query.length > 0) clearSearchBtn.classList.remove('hidden');
+            else clearSearchBtn.classList.add('hidden');
+
+            document.getElementById('selectedCode').value = "";
+            document.getElementById('selectedName').value = "";
+
+            if (query.length < 2 || masterData.length === 0) {
+                suggestionsBox.classList.add('hidden');
+                return;
+            }
+
+            const queryParts = query.split(" ").filter(p => p.trim() !== "");
+            
+            const matches = masterData.filter(item => {
+                return queryParts.every(part => item.searchStr.includes(part));
+            }).slice(0, 50);
+
+            renderSuggestions(matches);
+        });
+
+        function clearSearchField() {
+            searchInput.value = '';
+            document.getElementById('selectedCode').value = '';
+            document.getElementById('selectedName').value = '';
+            suggestionsBox.classList.add('hidden');
+            clearSearchBtn.classList.add('hidden');
+            searchInput.focus();
+        }
+
+        function renderSuggestions(matches) {
+            suggestionsBox.innerHTML = '';
+            if (matches.length === 0) {
+                suggestionsBox.classList.add('hidden');
+                return;
+            }
+
+            matches.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'suggestion-item';
+                div.innerHTML = `<span class="suggestion-code">${item.code}</span> <span class="text-slate-700">${item.name}</span>`;
+                div.onclick = () => selectItem(item);
+                suggestionsBox.appendChild(div);
+            });
+            suggestionsBox.classList.remove('hidden');
+        }
+
+        function selectItem(item) {
+            document.getElementById('productSearch').value = `${item.code} - ${item.name}`;
+            document.getElementById('selectedCode').value = item.code;
+            document.getElementById('selectedName').value = item.name;
+            suggestionsBox.classList.add('hidden');
+            document.getElementById('dusInput').focus();
+        }
+
+        // --- STANDARD LOGIC ---
+        document.addEventListener('click', function(e) {
+            if (!searchInput.contains(e.target) && !suggestionsBox.contains(e.target) && e.target !== clearSearchBtn) {
+                suggestionsBox.classList.add('hidden');
+            }
+        });
+
+        function appendPlus(inputId) {
+            const input = document.getElementById(inputId);
+            input.focus(); 
+            input.value = input.value + "+"; 
+        }
+
+        const inputs = ['cabangInput', 'gudangInput'];
+        inputs.forEach(id => {
+            document.getElementById(id).addEventListener('input', () => {
+                updateActiveContext();
+                renderList(inventoryData);
+            });
+        });
+        
+        document.querySelectorAll('input[type="text"]').forEach(input => {
+            input.addEventListener('input', function() { this.value = this.value.toUpperCase(); });
+        });
+
+        function calculateMath(inputStr) {
+            if (!inputStr) return 0;
+            try {
+                const sanitized = inputStr.replace(/[^0-9\+\-\*\/\.\ ]/g, '');
+                if (!sanitized) return 0;
+                return new Function('return ' + sanitized)();
+            } catch (e) { return 0; }
+        }
+
+        function updateActiveContext() {
+            const cabang = document.getElementById('cabangInput').value.toUpperCase();
+            const gudang = document.getElementById('gudangInput').value;
+            const container = document.getElementById('activeContext');
+            if(cabang) {
+                document.getElementById('activeLocationDisplay').innerText = `${cabang} • ${gudang}`;
+                container.classList.remove('hidden');
+            } else {
+                container.classList.add('hidden');
+            }
+        }
+
+        function addItem() {
+            const opnameDate = document.getElementById('opnameDate').value;
+            const cabang = document.getElementById('cabangInput').value.toUpperCase();
+            const gudang = document.getElementById('gudangInput').value;
+            
+            let code = document.getElementById('selectedCode').value;
+            let name = document.getElementById('selectedName').value;
+            const rawSearch = document.getElementById('productSearch').value.toUpperCase();
+
+            if (!name) {
+                if (rawSearch.includes(' - ')) {
+                   const parts = rawSearch.split(' - ');
+                   code = parts[0].trim();
+                   name = parts.slice(1).join(' - ').trim();
+                } else {
+                   name = rawSearch;
+                   code = ""; 
+                }
+            }
+
+            const dusRaw = document.getElementById('dusInput').value;
+            const pcsRaw = document.getElementById('pcsInput').value;
+            const expDate = document.getElementById('expDate').value;
+
+            if (!name) { alert("NAMA BARANG WAJIB DIISI!"); return; }
+            if (!cabang) { alert("CABANG WAJIB DIISI!"); return; }
+
+            const dusFinal = calculateMath(dusRaw);
+            const pcsFinal = calculateMath(pcsRaw);
+
+            if (dusFinal === 0 && pcsFinal === 0) {
+                alert("ISI JUMLAH DUS ATAU PCS!");
+                return;
+            }
+
+            const item = {
+                id: Date.now(),
+                opname_date: opnameDate, 
+                cabang: cabang,
+                gudang: gudang,
+                code: code,
+                name: name,
+                dus: dusFinal,
+                dus_formula: dusRaw,
+                pcs: pcsFinal,
+                pcs_formula: pcsRaw,
+                exp: expDate, 
+                timestamp: new Date().toLocaleString('id-ID')
+            };
+
+            inventoryData.unshift(item);
+            saveData();
+            localStorage.setItem('lastCabang', cabang);
+            renderList(inventoryData);
+            
+            clearSearchField();
+            document.getElementById('dusInput').value = '';
+            document.getElementById('pcsInput').value = '';
+            document.getElementById('expDate').value = '';
+            updateActiveContext();
+            document.getElementById('productSearch').focus(); 
+        }
+
+        function filterTable() {
+            const keyword = document.getElementById('searchInput').value.toUpperCase();
+            if (!keyword) { renderList(inventoryData); return; }
+            const filteredData = inventoryData.filter(item => 
+                item.name.includes(keyword) || (item.code && item.code.includes(keyword))
+            );
+            renderList(filteredData);
+        }
+
+        function deleteItem(id) {
+            if(confirm('Hapus item ini?')) {
+                inventoryData = inventoryData.filter(item => item.id !== id);
+                saveData();
+                renderList(inventoryData);
+            }
+        }
+
+        function clearAllData() {
+            if(confirm('Reset semua data?')) {
+                inventoryData = [];
+                saveData();
+                renderList(inventoryData);
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(inventoryData));
+        }
+
+        function getExpStatus(opnameDateStr, itemExpStr) {
+            if (!itemExpStr || !opnameDateStr) return { color: 'bg-slate-100 text-slate-500 border-slate-200', text: 'AMAN', icon: 'fas fa-check-circle' };
+            const opnameDate = new Date(opnameDateStr);
+            const [expYear, expMonth] = itemExpStr.split('-').map(Number);
+            const opnameTotalMonths = (opnameDate.getFullYear() * 12) + (opnameDate.getMonth() + 1);
+            const expTotalMonths = (expYear * 12) + expMonth;
+            const diff = expTotalMonths - opnameTotalMonths;
+
+            if (diff <= 0) return { color: 'bg-red-50 text-red-600 border-red-100', text: 'EXPIRED', icon: 'fas fa-skull' };
+            if (diff <= 6) return { color: 'bg-yellow-100 text-yellow-700 border-yellow-200', text: 'NEAR ED', icon: 'fas fa-clock' };
+            return { color: 'bg-emerald-50 text-emerald-600 border-emerald-100', text: 'OK', icon: 'fas fa-check' };
+        }
+
+        function renderList(dataToRender) {
+            const container = document.getElementById('inventoryList');
+            const emptyState = document.getElementById('emptyState');
+            const badge = document.getElementById('totalItemsBadge');
+            const currentCabang = document.getElementById('cabangInput').value.toUpperCase();
+            const currentGudang = document.getElementById('gudangInput').value;
+            const currentOpnameDate = document.getElementById('opnameDate').value;
+
+            container.innerHTML = '';
+            badge.innerText = `${inventoryData.length} ITEM`;
+            
+            if (inventoryData.length === 0 || dataToRender.length === 0) {
+                emptyState.classList.remove('hidden');
+                return;
+            } else {
+                emptyState.classList.add('hidden');
+            }
+
+            dataToRender.forEach(item => {
+                let expBadgeHTML = "";
+                if(item.exp) {
+                    const [year, month] = item.exp.split('-');
+                    const dateObj = new Date(year, month - 1); 
+                    const displayExp = dateObj.toLocaleDateString('id-ID', { month: 'short', year: '2-digit' }).toUpperCase();
+                    let status = { color: 'text-gray-400' };
+                    if(currentOpnameDate) status = getExpStatus(currentOpnameDate, item.exp);
+                    
+                    expBadgeHTML = `<div class="flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] font-bold ${status.color}"><i class="${status.icon}"></i> ${displayExp}</div>`;
+                }
+
+                let locationHeader = '';
+                if (item.cabang !== currentCabang || item.gudang !== currentGudang) {
+                    locationHeader = `<div class="text-[9px] text-slate-400 font-bold mb-0.5"><i class="fas fa-map-marker-alt mr-0.5"></i>${item.cabang} • ${item.gudang}</div>`;
+                }
+
+                let codeDisplay = item.code ? `<span class="text-[10px] bg-indigo-50 text-indigo-600 px-1 rounded border border-indigo-100 font-mono mr-1">${item.code}</span>` : '';
+                let dusBlock = item.dus > 0 ? `<div class="text-right"><span class="block text-[9px] font-bold text-amber-600 uppercase leading-none">Dus</span><span class="text-base font-bold text-slate-700 leading-tight">${item.dus}</span></div>` : '';
+                let pcsBlock = item.pcs > 0 ? `<div class="text-right"><span class="block text-[9px] font-bold text-blue-600 uppercase leading-none">Pcs</span><span class="text-base font-bold text-slate-700 leading-tight">${item.pcs}</span></div>` : '';
+
+                const cardHTML = `
+                    <div class="item-card bg-white p-3 rounded-lg shadow-sm border border-slate-100 relative group active:bg-slate-50 transition-colors">
+                        <button onclick="deleteItem(${item.id})" class="absolute top-0 right-0 p-3 text-slate-300 hover:text-red-500 transition-colors z-10 w-10 h-10 flex items-center justify-center"><i class="fas fa-times text-base"></i></button>
+                        <div class="flex justify-between items-center pr-6">
+                            <div class="flex-1 overflow-hidden">
+                                ${locationHeader}
+                                <div class="font-bold text-slate-800 text-sm leading-snug truncate pr-2">${codeDisplay}${item.name}</div>
+                                <div class="mt-1 flex">${expBadgeHTML}</div>
+                            </div>
+                            <div class="flex gap-3 pl-2 border-l border-slate-100 ml-2 shrink-0">${dusBlock}${pcsBlock}</div>
+                        </div>
+                    </div>
+                `;
+                container.innerHTML += cardHTML;
+            });
+            updateActiveContext();
+        }
+
+        function exportToExcel() {
+            if (inventoryData.length === 0) { alert("BELUM ADA DATA."); return; }
+            const opnameDate = document.getElementById('opnameDate').value;
+            const currentCabang = document.getElementById('cabangInput').value.toUpperCase() || (inventoryData[0] ? inventoryData[0].cabang : "REPORT");
+            const wb = XLSX.utils.book_new();
+            const groupedData = {};
+
+            inventoryData.forEach(item => {
+                if (!groupedData[item.gudang]) groupedData[item.gudang] = [];
+                groupedData[item.gudang].push(item);
+            });
+
+            Object.keys(groupedData).sort().forEach(gudangName => {
+                const sheetData = [];
+                sheetData.push(["LAPORAN STOCK OPNAME"]);
+                sheetData.push([`TANGGAL OPNAME: ${opnameDate}`]);
+                sheetData.push([`CABANG / DEPO: ${currentCabang}`]);
+                sheetData.push([`GUDANG: ${gudangName}`]);
+                sheetData.push([]); 
+                sheetData.push(["KODE BARANG", "NAMA BARANG", "TOTAL DUS", "TOTAL PCS", "EXPIRED (BLN/THN)", "STATUS EXP"]);
+                groupedData[gudangName].forEach(item => {
+                    let statusText = "AMAN";
+                    if(item.exp && opnameDate) {
+                        const status = getExpStatus(opnameDate, item.exp);
+                        if(status.text) statusText = status.text;
+                    }
+                    sheetData.push([item.code || "-", item.name, item.dus, item.pcs, item.exp || "-", statusText]);
+                });
+                const ws = XLSX.utils.aoa_to_sheet(sheetData);
+                ws['!cols'] = [{ wch: 15 }, { wch: 35 }, { wch: 10 }, { wch: 10 }, { wch: 15 }, { wch: 15 } ];
+                let safeSheetName = gudangName.replace(/[:\\/?*\[\]]/g, " ").substring(0, 31); 
+                XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
+            });
+            const dateStr = new Date().toISOString().slice(0,10);
+            XLSX.writeFile(wb, `SO_MASTER_${currentCabang}_${dateStr}.xlsx`);
+        }
+    </script>
+</body>
+</html>
